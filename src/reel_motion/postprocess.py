@@ -45,7 +45,7 @@ class PaperStockBank:
             fine = _upsample_box(rng.normal(0.0, 0.011, size=(height // 3, width // 3)).astype(np.float32), height, width)
             med = _upsample_box(rng.normal(0.0, 0.007, size=(height // 10, width // 10)).astype(np.float32), height, width)
             fiber = _upsample_box(rng.normal(0.0, 0.0055, size=(height // 4, width // 28)).astype(np.float32), height, width)
-            specks = (rng.random((height // 3, width // 3)) < 0.00028).astype(np.float32) * (-0.07)
+            specks = (rng.random((height // 3 + 1, width // 3 + 1)) < 0.00028).astype(np.float32) * (-0.07)
             specks = np.repeat(np.repeat(specks, 3, axis=0), 3, axis=1)[:height, :width]
 
             mult = np.clip(vignette + macro_cloud + fine + med + fiber + specks, 0.84, 1.02)

@@ -697,8 +697,9 @@ def draw_captions(
     slot: Rect,
     t: float,
     chunks: list[CaptionChunk],
+    align: str = "center",  # "center" | "left" (left works great in Sidecar Dock right of character!)
 ) -> Rect:
-    """Editorial paper-ink subtitles: crisp Onest directly on paper (zero card/box), active word highlighter."""
+    """Editorial paper-ink subtitles: crisp Onest directly on paper (zero card/box), single active word accent."""
     active_chunk: CaptionChunk | None = None
     for ch in chunks:
         if ch.start - 0.03 <= t <= ch.end:
@@ -708,11 +709,11 @@ def draw_captions(
         return Rect(slot.x, slot.y, 0, 0)
 
     u_in = ease_swiss_in(t, active_chunk.start - 0.02, 0.14)
-    font_size = 54.0 if not theme.is_dark else 60.0
+    font_size = (50.0 if slot.w < 660 else 54.0) if not theme.is_dark else 60.0
     f_cap = fonts.font(fonts.body_bold, font_size)
 
-    # Wrap words into 1 or 2 lines fitting slot.w - 24
-    max_w = slot.w - 24.0
+    # Wrap words into 1 or 2 lines fitting slot.w - 16
+    max_w = slot.w - 16.0
     space_w = f_cap.measureText(" ")
     lines: list[list] = [[]]
     cur_w = 0.0
@@ -727,7 +728,7 @@ def draw_captions(
             lines[-1].append(tok)
             cur_w += ww
 
-    while len(lines) > 2 and font_size > 40.0:
+    while len(lines) > 2 and font_size > 38.0:
         font_size -= 3.0
         f_cap = fonts.font(fonts.body_bold, font_size)
         space_w = f_cap.measureText(" ")
@@ -752,9 +753,9 @@ def draw_captions(
         sum(f_cap.measureText(w.text) for w in ln) + space_w * max(0, len(ln) - 1)
         for ln in lines
     )
-    box_x = slot.x + (slot.w - max_line_w) * 0.5 - 12.0
+    box_x = slot.x if align == "left" else (slot.x + (slot.w - max_line_w) * 0.5 - 12.0)
     box_y = start_y - font_size * 0.90 - 8.0
-    box_w = max_line_w + 24.0
+    box_w = max_line_w + (16.0 if align == "left" else 24.0)
     box_h = total_h + 16.0
 
     # For dark theme keep matte strip; for light paper-ink draw pure clean typography directly on paper!
@@ -778,7 +779,7 @@ def draw_captions(
     future_hex = "#8E867A" if not theme.is_dark else theme.ink_muted
     for li, ln in enumerate(lines):
         lw = sum(f_cap.measureText(w.text) for w in ln) + space_w * max(0, len(ln) - 1)
-        wx = slot.x + (slot.w - lw) * 0.5
+        wx = (slot.x + 8.0) if align == "left" else (slot.x + (slot.w - lw) * 0.5)
         wy = start_y + li * line_h
         for tok in ln:
             ww = f_cap.measureText(tok.text)

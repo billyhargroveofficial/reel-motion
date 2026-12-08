@@ -41,6 +41,7 @@ from reel_motion.blocks_mobile import (
     draw_scientific_zoom,
     draw_text_fit,
 )
+from reel_motion.character import CharacterCue, CharacterTrack, draw_margin_editor
 from reel_motion.components import sk_color
 
 AUDIO_DIR = Path("/Users/billy/harness-temp/reel-motion-v2/audio")
@@ -156,8 +157,29 @@ def render_part1(theme_name: str = "paper-ink") -> None:
 
     hero_slot = Rect(84, 228, 816, 195)
     big_stage = Rect(84, 468, 816, 680)
-    sub_slot = profile.slots["subtitle"]
+    # Sidecar Dock: Margin Editor sits bottom-left (x=182, y=1488), captions clean on the right (x=304..892)!
+    sub_slot = Rect(304, 1270, 588, 175)
     use_italic = not theme.is_dark
+
+    DOCK_L = (182.0, 1488.0)
+    char_cues = [
+        CharacterCue(0.00, pos=DOCK_L, emotion="curious", look_at=(492, 640), facing=1.0, scale=0.98),
+        CharacterCue(1.50, emotion="explain", look_at=(484, 675), point_at=(484, 675)),
+        CharacterCue(t_bits - 0.15, pos=(188.0, 1140.0), emotion="explain", look_at=(520, 860), point_at=(520, 860), hop=True, hop_arc=95.0),
+        CharacterCue(s2_start, pos=DOCK_L, emotion="explain", look_at=(620, 560), point_at=(-1, -1), hop=True, hop_arc=80.0),
+        CharacterCue(t_6500 - 0.15, emotion="explain", look_at=(680, 560), point_at=(680, 560)),
+        CharacterCue(t_small - 0.15, emotion="curious", look_at=(680, 780), point_at=(680, 780)),
+        CharacterCue(t_base2 - 0.10, emotion="smug", look_at="camera", point_at=(520, 960), punchline_hold=1.2),
+        CharacterCue(s3_start, pos=DOCK_L, emotion="explain", look_at=(460, 580), point_at=(-1, -1)),
+        CharacterCue(t_exp - 0.15, pos=(765.0, 1135.0), emotion="explain", facing=-1.0, look_at=(380, 740), point_at=(380, 740), hop=True, hop_arc=110.0),
+        CharacterCue(t_mant - 0.10, emotion="curious", facing=-1.0, look_at=(380, 940), point_at=(380, 940)),
+        CharacterCue(s4_start, pos=DOCK_L, emotion="explain", facing=1.0, look_at=(490, 580), point_at=(-1, -1), hop=True, hop_arc=95.0),
+        CharacterCue(t_b_exp - 0.10, emotion="explain", look_at=(290, 580), point_at=(290, 580)),
+        CharacterCue(t_b_frac - 0.10, emotion="explain", look_at=(620, 580), point_at=(620, 580)),
+        CharacterCue(t_heavy - 0.20, emotion="curious", look_at=(660, 840), point_at=(660, 840)),
+        CharacterCue(t_teaser - 0.12, pos=(175.0, 1488.0), emotion="shock", look_at="camera", point_at=(-1, -1), hop=True, hop_arc=65.0, hop_dur=0.40, punchline_hold=1.8),
+    ]
+    char_track = CharacterTrack.bake(char_cues, words, voice_wav, duration, fps=profile.fps, default_pos=DOCK_L, default_scale=0.98)
 
     def draw_frame(canvas: skia.Canvas, t: float, fi: int) -> tuple[list[tuple[str, Rect]], int]:
         boxes: list[tuple[str, Rect]] = []
@@ -223,10 +245,13 @@ def render_part1(theme_name: str = "paper-ink") -> None:
 
         canvas.restore()
 
-        # Crisp on-paper captions (anchored cleanly in screen-space!)
-        cap = draw_captions(canvas, fonts, theme, sub_slot, t, captions)
+        # Crisp on-paper Sidecar captions (right of The Margin Editor!)
+        cap = draw_captions(canvas, fonts, theme, sub_slot, t, captions, align="left")
         if cap.w > 0:
             boxes.append(("subtitle", cap))
+
+        # The Margin Editor (Корректор в красных очках) with Russian lip-sync, eye-tracking & IK pencil!
+        draw_margin_editor(canvas, theme, char_track.pose_at(fi), fi)
 
         # Fast 4-column Swiss paper wipe across cuts
         wu = _wipe_progress(t, cut_times, half_dur=0.13)
@@ -307,8 +332,27 @@ def render_part2(theme_name: str = "paper-ink") -> None:
 
     hero_slot = Rect(84, 228, 816, 195)
     big_stage = Rect(84, 468, 816, 680)
-    sub_slot = profile.slots["subtitle"]
+    sub_slot = Rect(304, 1270, 588, 175)
     use_italic = not theme.is_dark
+
+    DOCK_L = (182.0, 1488.0)
+    char_cues = [
+        CharacterCue(0.00, pos=DOCK_L, emotion="explain", look_at=(492, 650), point_at=(492, 650), facing=1.0, scale=0.98),
+        CharacterCue(t_fp16_1 - 0.15, emotion="curious", look_at=(492, 495), point_at=(-1, -1)),
+        CharacterCue(t_inf_1 - 0.08, pos=(172.0, 1488.0), emotion="shock", look_at=(492, 850), point_at=(-1, -1), hop=True, hop_arc=75.0, hop_dur=0.42, punchline_hold=1.6),
+        CharacterCue(s2_start, pos=DOCK_L, emotion="explain", look_at=(492, 580), point_at=(492, 580), hop=False),
+        CharacterCue(t_cut_scale - 0.15, pos=(186.0, 1488.0), emotion="shock", facing=1.0, look_at=(492, 1005), point_at=(492, 1005), hop=True, hop_arc=75.0, hop_dur=0.42),
+        CharacterCue(s3_start, pos=(765.0, 1025.0), emotion="curious", facing=-1.0, look_at=(320, 695), point_at=(320, 695), hop=True, hop_arc=110.0),
+        CharacterCue(t_add40 - 0.10, emotion="explain", facing=-1.0, look_at=(320, 695), point_at=(320, 695)),
+        CharacterCue(t_add30 - 0.10, emotion="curious", facing=-1.0, look_at=(680, 695), point_at=(680, 695)),
+        CharacterCue(t_crash - 0.08, pos=DOCK_L, emotion="shock", facing=1.0, look_at=(780, 695), point_at=(-1, -1), hop=True, hop_arc=105.0, hop_dur=0.48, punchline_hold=1.4),
+        CharacterCue(s4_start, pos=DOCK_L, emotion="explain", facing=1.0, look_at=(492, 580), point_at=(492, 580)),
+        CharacterCue(t_slice - 0.12, pos=(186.0, 1488.0), emotion="smug", facing=1.0, look_at=(620, 650), point_at=(620, 650), hop=True, hop_arc=75.0, hop_dur=0.42),
+        CharacterCue(s5_start, pos=DOCK_L, emotion="explain", facing=1.0, look_at=(550, 650), point_at=(-1, -1), hop=True, hop_arc=95.0),
+        CharacterCue(t_70144 - 0.10, pos=(186.0, 1488.0), emotion="happy", look_at=(680, 660), point_at=(680, 660), hop=True, hop_arc=75.0, hop_dur=0.45),
+        CharacterCue(t_mem - 0.15, emotion="smug", look_at="camera", point_at=(-1, -1), punchline_hold=2.0),
+    ]
+    char_track = CharacterTrack.bake(char_cues, words, voice_wav, duration, fps=profile.fps, default_pos=DOCK_L, default_scale=0.98)
 
     def draw_frame(canvas: skia.Canvas, t: float, fi: int) -> tuple[list[tuple[str, Rect]], int]:
         boxes: list[tuple[str, Rect]] = []
@@ -416,9 +460,11 @@ def render_part2(theme_name: str = "paper-ink") -> None:
 
         canvas.restore()
 
-        cap = draw_captions(canvas, fonts, theme, sub_slot, t, captions)
+        cap = draw_captions(canvas, fonts, theme, sub_slot, t, captions, align="left")
         if cap.w > 0:
             boxes.append(("subtitle", cap))
+
+        draw_margin_editor(canvas, theme, char_track.pose_at(fi), fi)
 
         wu = _wipe_progress(t, cut_times, half_dur=0.13)
         if wu > 0.0:
