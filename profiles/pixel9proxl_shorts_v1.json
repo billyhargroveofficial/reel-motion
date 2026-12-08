@@ -1,0 +1,30 @@
+{
+  "profile_id": "pixel9proxl-shorts-v1",
+  "calibrated_at": "2026-12-08",
+  "device": "Google Pixel 9 Pro XL (komodo)",
+  "device_screen_px": [1008, 2244],
+  "master_px": [1080, 1920],
+  "fps": 60,
+  "calibration_notes": "Measured directly from Pixel 9 Pro XL YouTube Shorts calibration ruler (DqOvmuDmnJM) + uiautomator dump. Video container is [0,149]-[1008,2082] (1008x1933), giving ~36px horizontal crop per side. Right action rail occupies x=925..1080 for y=1060..1920; top chrome occupies y=0..180; bottom caption/channel + scrim occupies y=1560..1920. Safe zones include extra cross-device margin for iOS.",
+  "safe_content": {
+    "x_min": 84,
+    "x_max": 900,
+    "y_min": 210,
+    "y_max": 1490
+  },
+  "slots": {
+    "meta_bar":  {"x": 84, "y": 195, "w": 816, "h": 44},
+    "hero":      {"x": 84, "y": 255, "w": 816, "h": 195},
+    "stage":     {"x": 84, "y": 470, "w": 816, "h": 570},
+    "callout":   {"x": 84, "y": 1060, "w": 816, "h": 150},
+    "subtitle":  {"x": 84, "y": 1245, "w": 800, "h": 210}
+  },
+  "ui_overlays_pixel": [
+    {"name": "top_bar",        "rect": [0, 0, 1080, 175],     "kind": "chrome"},
+    {"name": "left_crop",      "rect": [0, 0, 40, 1920],      "kind": "crop"},
+    {"name": "right_crop",     "rect": [1040, 0, 1080, 1920], "kind": "crop"},
+    {"name": "right_actions",  "rect": [918, 1040, 1080, 1730], "kind": "buttons"},
+    {"name": "bottom_scrim",   "rect": [0, 1550, 1080, 1730], "kind": "scrim"},
+    {"name": "bottom_meta",    "rect": [0, 1730, 1080, 1920], "kind": "meta"}
+  ]
+}
