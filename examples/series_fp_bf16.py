@@ -154,8 +154,7 @@ def render_part1(theme_name: str = "paper-ink") -> None:
     render_sfx_track(sfx_cues, duration, sfx_wav)
     mix_voice_and_sfx(voice_wav, sfx_wav, mixed_wav)
 
-    meta_slot = profile.slots["meta_bar"]
-    hero_slot = profile.slots["hero"]
+    hero_slot = Rect(84, 228, 816, 195)
     big_stage = Rect(84, 468, 816, 680)
     sub_slot = profile.slots["subtitle"]
     use_italic = not theme.is_dark
@@ -173,7 +172,6 @@ def render_part1(theme_name: str = "paper-ink") -> None:
 
         # Screen-space archival paper sheet + hairline grid (never shimmers under camera zoom!)
         draw_editorial_background(canvas, theme, profile, t, duration, sec, accent_flash=0.45 if (shot_id == 4 and t >= t_teaser) else 0.0)
-        boxes.append(("meta", draw_meta_bar(canvas, fonts, theme, meta_slot, t, duration, sec, "ML · 01")))
 
         # CameraRig applies smooth extrapolated 60fps zoom strictly to editorial content!
         canvas.save()
@@ -307,8 +305,7 @@ def render_part2(theme_name: str = "paper-ink") -> None:
     render_sfx_track(sfx_cues, duration, sfx_wav)
     mix_voice_and_sfx(voice_wav, sfx_wav, mixed_wav)
 
-    meta_slot = profile.slots["meta_bar"]
-    hero_slot = profile.slots["hero"]
+    hero_slot = Rect(84, 228, 816, 195)
     big_stage = Rect(84, 468, 816, 680)
     sub_slot = profile.slots["subtitle"]
     use_italic = not theme.is_dark
@@ -333,7 +330,6 @@ def render_part2(theme_name: str = "paper-ink") -> None:
             flash = clamp01((t - t_crash) / 0.25)
 
         draw_editorial_background(canvas, theme, profile, t, duration, sec, accent_flash=flash)
-        boxes.append(("meta", draw_meta_bar(canvas, fonts, theme, meta_slot, t, duration, sec, "FP16 vs BF16")))
 
         canvas.save()
         _apply_camera_rig(canvas, profile, t, st0, st1)

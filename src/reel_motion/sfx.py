@@ -52,11 +52,21 @@ def _pitch_shift_resample(stereo: np.ndarray, ratio: float) -> np.ndarray:
     return (stereo[i0] * (1.0 - frac) + stereo[i1] * frac).astype(np.float32)
 
 
-def _peak_normalize(stereo: np.ndarray, target_peak: float = 0.78) -> np.ndarray:
+def _peak_normalize(stereo: np.ndarray, target_peak: float = 0.65, max_gain: float = 4.0) -> np.ndarray:
     pk = float(np.max(np.abs(stereo))) if len(stereo) else 0.0
     if pk < 1e-5:
         return stereo
-    return (stereo * (target_peak / pk)).astype(np.float32)
+    gain = min(max_gain, target_peak / pk)
+    out = (stereo * gain).astype(np.float32)
+    # Clean fade-in (5ms) and smooth tail fade-out (last 35%) so no sample ever leaves hiss
+    n = len(out)
+    fi = min(n // 4, int(SR * 0.005))
+    if fi > 1:
+        out[:fi] *= np.linspace(0.0, 1.0, fi, dtype=np.float32)[:, None]
+    fo = max(16, int(n * 0.38))
+    if fo < n:
+        out[-fo:] *= (np.linspace(1.0, 0.0, fo, dtype=np.float32) ** 2.0)[:, None]
+    return out
 
 
 def _fallback_paper_synth(kind: str) -> np.ndarray:
@@ -122,10 +132,10 @@ def _generate_room_tone(n_samples: int, seed: int = 99) -> np.ndarray:
     return np.stack([tone, tone_r], axis=1).astype(np.float32)
 
 
-def render_sfx_track(cues: list[SfxCue], total_duration: float, out_wav: Path, include_room_tone: bool = True) -> Path:
-    """Render sample-accurate 48kHz stereo paper-ink foley SFX track with round-robin & micro-pitch."""
+def render_sfx_track(cues: list[SfxCue], total_duration: float, out_wav: Path, include_room_tone: bool = False) -> Path:
+    """Render sample-accurate 48kHz stereo paper-ink foley SFX track (clean silence bed, zero background hiss)."""
     n_samples = int(round(total_duration * SR)) + SR // 4
-    buf = _generate_room_tone(n_samples) if include_room_tone else np.zeros((n_samples, 2), dtype=np.float32)
+    buf = np.zeros((n_samples, 2), dtype=np.float32)
     bank = _load_foley_bank()
     rr_counts: dict[str, int] = {}
     rng = np.random.default_rng(2026)
@@ -185,7 +195,7 @@ def mix_voice_and_sfx(
         str(sfx_wav),
         "-filter_complex",
         "[0:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-14.5:TP=-1.5:LRA=8[v];"
-        "[1:a]aresample=48000,highpass=f=45,lowpass=f=11000,volume=0.82[s];"
+        "[1:a]aresample=48000,highpass=f=70,lowpass=f=9500,volume=0.45[s];"
         "[v][s]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
         "alimiter=limit=0.84:level=disabled[out]",
         "-map",

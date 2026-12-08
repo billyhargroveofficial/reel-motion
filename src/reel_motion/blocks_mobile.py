@@ -235,6 +235,7 @@ def draw_scientific_zoom(
             "01",
             t_big,
             f'$ 6 thin 500 #text(fill: rgb("{theme.ink_muted}"))[$ = $] +6","5 #text(fill: rgb("{theme.accent}"))[$ times 10^3 $] $',
+            r"$ times 10^3 $",
             "ЗУМ ВПЕРЁД · × 1 000",
             theme.accent,
         ),
@@ -242,6 +243,7 @@ def draw_scientific_zoom(
             "02",
             t_small,
             f'$ 0","0065 #text(fill: rgb("{theme.ink_muted}"))[$ = $] +6","5 #text(fill: rgb("{theme.accent_2}"))[$ times 10^(-3) $] $',
+            r"$ times 10^(-3) $",
             "ЗУМ НАЗАД · ÷ 1 000",
             theme.accent_2,
         ),
@@ -249,7 +251,7 @@ def draw_scientific_zoom(
     row_h = 204.0
     gap = 18.0
 
-    for idx, (num_code, t0, math_expr, sub_lbl, col) in enumerate(rows):
+    for idx, (num_code, t0, math_expr, zoom_part_expr, sub_lbl, col) in enumerate(rows):
         u = ease_swiss_in(t, t0, 0.30)
         if u <= 0.01:
             continue
@@ -270,21 +272,13 @@ def draw_scientific_zoom(
         canvas.drawLine(box.x + 88.0 * u, y, box.x + box.w * u, y, skia.Paint(Color=sk_color(theme.ink, 0.22 * u), StrokeWidth=1.5))
         canvas.drawLine(box.x, y + row_h, box.x + box.w * u, y + row_h, skia.Paint(Color=sk_color(theme.ink, 0.14 * u), StrokeWidth=1.0))
 
-        # Left column index + vertical hairline divider
+        # Left column index
         f_num = fonts.font(fonts.mono_bold, 22)
         draw_tracked_string(canvas, num_code, box.x, y + 36.0, f_num, skia.Paint(Color=sk_color(col, u), AntiAlias=True), tracking_em=0.10)
 
-        # Subtle yellow paper highlighter swipe behind the exponent zoom part!
-        u_hl = ease_swiss_in(t, t0 + 0.26, 0.32)
-        if u_hl > 0.02 and not is_blurred:
-            hl_x = box.x + (512.0 if idx == 0 else 538.0)
-            hl_w = 228.0 if idx == 0 else 258.0
-            hl_rect = Rect(hl_x, y + 46.0, hl_w, 78.0)
-            draw_marker_highlight(canvas, hl_rect, "#F7DC6F", u_hl, frame_idx, alpha=0.52)
-
         # Publication-grade Typst STIX Two Math equation directly on open paper!
         eq_rect = Rect(box.x + 62.0, y + 40.0, box.w - 76.0, 86.0)
-        draw_typst_in_rect(
+        eq_drawn = draw_typst_in_rect(
             canvas,
             math_expr,
             theme.ink,
@@ -296,6 +290,24 @@ def draw_scientific_zoom(
             ppi=360.0,
             math_font=theme.font_math_family,
         )
+
+        # Pixel-exact 12fps ink underline strictly under the exponent zoom part (× 10^3 / × 10^-3)!
+        u_hl = ease_swiss_in(t, t0 + 0.26, 0.34)
+        if u_hl > 0.02 and eq_drawn.w > 0:
+            full_img = get_typst_image(math_expr, theme.ink, font_size_pt=34.0, ppi=360.0, math_font=theme.font_math_family)
+            part_img = get_typst_image(zoom_part_expr, col, font_size_pt=34.0, ppi=360.0, math_font=theme.font_math_family)
+            part_w = eq_drawn.w * (float(part_img.width()) / max(1.0, float(full_img.width())))
+            draw_ink_underline(
+                canvas,
+                eq_drawn.x2 - part_w - 4.0,
+                eq_drawn.x2 + 4.0,
+                eq_drawn.y2 + 8.0,
+                col,
+                u_hl,
+                frame_idx,
+                stroke_w=3.8,
+                alpha=0.90,
+            )
 
         # Crisp tracked Martian Mono Condensed metadata subtitle
         f_sub = fonts.font(fonts.mono_bold, 24)
@@ -821,12 +833,12 @@ def draw_compare_payoff_rows(
     canvas.drawLine(box.x, y2 + h2, box.x + box.w * u2, y2 + h2, skia.Paint(Color=sk_color(theme.ink, 0.25 * u2), StrokeWidth=1.5))
     canvas.drawRect(skia.Rect.MakeXYWH(box.x, y2, 10.0, h2), skia.Paint(Color=sk_color(theme.accent_3, u2)))
 
+    draw_text_fit(canvas, fonts, fonts.mono_bold, "BF16   40 000 + 30 000", box.w * 0.54, 28, 20, box.x + 26, y2 + 68, skia.Paint(Color=sk_color(theme.ink, u2), AntiAlias=True), tracking_em=0.04)
+    res_w = draw_text_fit(canvas, fonts, fonts.mono_bold, "= 70 144 OK", box.w * 0.42, 34, 24, box.x + box.w * 0.56, y2 + 70, skia.Paint(Color=sk_color(theme.accent_3, u2), AntiAlias=True), align="right", tracking_em=0.04)
+
     u_hl = ease_swiss_in(t, t_bf16_ok + 0.05, 0.30)
     if u_hl > 0.02:
-        draw_marker_highlight(canvas, Rect(box.x + box.w * 0.55, y2 + 24, box.w * 0.44, 62), "#F7DC6F", u_hl, frame_idx, alpha=0.58)
-        draw_ink_underline(canvas, box.x + box.w * 0.56, box.x2 - 8.0, y2 + 94, theme.accent_3, u_hl, frame_idx, stroke_w=3.5)
-
-    draw_text_fit(canvas, fonts, fonts.mono_bold, "BF16   40 000 + 30 000", box.w * 0.54, 28, 20, box.x + 26, y2 + 68, skia.Paint(Color=sk_color(theme.ink, u2), AntiAlias=True), tracking_em=0.04)
-    draw_text_fit(canvas, fonts, fonts.mono_bold, "= 70 144 OK", box.w * 0.42, 34, 24, box.x + box.w * 0.56, y2 + 70, skia.Paint(Color=sk_color(theme.accent_3, u2), AntiAlias=True), align="right", tracking_em=0.04)
+        x_end = box.x + box.w * 0.98
+        draw_ink_underline(canvas, x_end - res_w - 4.0, x_end + 2.0, y2 + 86, theme.accent_3, u_hl, frame_idx, stroke_w=3.8)
 
     return Rect(box.x, box.y, box.w, 2 * row_h + gap + 18)

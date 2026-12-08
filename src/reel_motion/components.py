@@ -159,19 +159,6 @@ def draw_editorial_background(
         canvas.drawLine(0, gy, w, gy, grid_paint)
 
     sc = profile.safe_content
-    # Crisp print registration crosshairs '+' at safe-frame corners
-    cross_paint = skia.Paint(Color=sk_color(theme.ink_muted, 0.42), StrokeWidth=1.5, AntiAlias=True)
-    for cx, cy in [(sc.x - 18, sc.y - 18), (sc.x2 + 18, sc.y - 18), (sc.x - 18, sc.y2 + 18), (sc.x2 + 18, sc.y2 + 18)]:
-        canvas.drawLine(cx - 8, cy, cx + 8, cy, cross_paint)
-        canvas.drawLine(cx, cy - 8, cx, cy + 8, cross_paint)
-
-    # Swiss poster architectural halftone dot-matrix in lower-left safe corner (subtle print craft)
-    if not theme.is_dark:
-        dot_p = skia.Paint(Color=sk_color(theme.ink_muted, 0.22), AntiAlias=True)
-        dx0, dy0 = sc.x, sc.y2 - 44.0
-        for r in range(3):
-            for c in range(8):
-                canvas.drawCircle(dx0 + c * 14.0, dy0 + r * 14.0, 2.2, dot_p)
 
     # Subtle editorial red/vermilion tonal wash on critical overflow (never a blinding flash!)
     if accent_flash > 0.01:
@@ -295,29 +282,12 @@ def draw_kinetic_title(
 
     # Line 2 (masked reveal)
     canvas.save()
-    canvas.clipRect(skia.Rect.MakeXYWH(slot.x - 4, y1_base + 2, slot.w + 8, size2 * 1.24))
+    canvas.clipRect(skia.Rect.MakeXYWH(slot.x - 4, y1_base + 2, slot.w + 8, size2 * 1.32))
     dy2 = (1.0 - u2) * 44.0
     draw_tracked_string(canvas, line2, slot.x, y2_base + dy2, f2, p2, tracking_em=tr2)
     canvas.restore()
 
-    # Crisp Swiss double architectural rule (4px vermilion lead + 1.5px hairline)
-    rule_y = y2_base + 22
-    canvas.drawLine(
-        slot.x,
-        rule_y,
-        slot.x + 132.0 * rule_u,
-        rule_y,
-        skia.Paint(Color=sk_color(theme.accent, 1.0), StrokeWidth=4.0, AntiAlias=True),
-    )
-    canvas.drawLine(
-        slot.x + 132.0 * rule_u,
-        rule_y,
-        slot.x + slot.w * rule_u,
-        rule_y,
-        skia.Paint(Color=sk_color(theme.ink, 0.22), StrokeWidth=1.5, AntiAlias=True),
-    )
-
-    used_h = (rule_y + 4) - slot.y
+    used_h = (y2_base + size2 * 0.28) - slot.y
     return Rect(slot.x, slot.y, slot.w, used_h)
 
 
@@ -787,7 +757,7 @@ def draw_captions(
     box_w = max_line_w + 24.0
     box_h = total_h + 16.0
 
-    # For dark theme keep matte strip; for light paper-ink draw directly on paper with delicate top divider!
+    # For dark theme keep matte strip; for light paper-ink draw pure clean typography directly on paper!
     if theme.is_dark:
         back_rect = skia.Rect.MakeXYWH(box_x, box_y, box_w, box_h)
         canvas.drawRRect(
@@ -797,15 +767,6 @@ def draw_captions(
         canvas.drawRect(
             skia.Rect.MakeXYWH(box_x, box_y, 4.0, box_h),
             skia.Paint(Color=sk_color(theme.accent, u_in), AntiAlias=True),
-        )
-    else:
-        # Subtle editorial hairline above caption zone (steady, zero box clutter!)
-        canvas.drawLine(
-            slot.cx - 36.0,
-            box_y - 10.0,
-            slot.cx + 36.0,
-            box_y - 10.0,
-            skia.Paint(Color=sk_color(theme.ink, 0.22 * u_in), StrokeWidth=1.5),
         )
 
     # Strictly one active word at time t
@@ -822,27 +783,6 @@ def draw_captions(
         for tok in ln:
             ww = f_cap.measureText(tok.text)
             if tok.index == active_word_idx:
-                if not theme.is_dark:
-                    # Subtle editorial chisel-tip paper marker swipe behind active word (Multiply)
-                    wu = ease_swiss_in(t, tok.start - 0.02, 0.11)
-                    mw = (ww + 14.0) * wu
-                    mp = skia.Path()
-                    mx0 = wx - 7.0
-                    my0 = wy - font_size * 0.78
-                    my1 = wy + font_size * 0.18
-                    mp.moveTo(mx0 + 4.0, my0)
-                    mp.lineTo(mx0 + mw, my0 - 1.0)
-                    mp.lineTo(mx0 + mw - 4.0, my1)
-                    mp.lineTo(mx0, my1 + 1.0)
-                    mp.close()
-                    canvas.drawPath(
-                        mp,
-                        skia.Paint(
-                            Color=sk_color("#F7DC6F", 0.56 * u_in),
-                            BlendMode=skia.BlendMode.kMultiply,
-                            AntiAlias=True,
-                        ),
-                    )
                 col = theme.accent
             elif t > tok.end + 0.04:
                 col = theme.ink
