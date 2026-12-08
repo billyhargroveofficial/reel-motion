@@ -8,6 +8,7 @@ build/
 *.mp4
 *.mov
 *.wav
+!assets/sfx/**/*.wav
 *.mp3
 *.log
 .env

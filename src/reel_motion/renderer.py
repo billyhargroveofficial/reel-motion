@@ -10,7 +10,7 @@ import numpy as np
 import skia
 
 from .layout import LayoutChecker, Rect, SafeProfile, draw_shorts_ui_overlay
-from .postprocess import GrainBank
+from .postprocess import GrainBank, PaperStockBank
 from .themes import Theme
 
 FrameDrawFn = Callable[[skia.Canvas, float, int], tuple[list[tuple[str, Rect]], int]]
@@ -84,7 +84,8 @@ def render_short(
         proof_times = [duration_sec * p for p in (0.04, 0.16, 0.30, 0.44, 0.56, 0.70, 0.84, 0.95)]
     proof_frame_map = {min(total_frames - 1, max(0, int(round(pt * fps)))): pt for pt in proof_times}
 
-    grain = GrainBank(w, h, sigma=theme.grain_sigma)
+    paper_bank = PaperStockBank(w, h) if not theme.is_dark else None
+    grain = GrainBank(w, h, sigma=theme.grain_sigma) if theme.is_dark else None
     checker = LayoutChecker(profile)
 
     # Pre-allocate persistent Skia raster buffer (zero per-frame alloc!)
@@ -113,11 +114,11 @@ def render_short(
         "-preset",
         "medium",
         "-crf",
-        "20",
+        "18",
         "-maxrate",
-        "8M",
+        "12M",
         "-bufsize",
-        "16M",
+        "24M",
         "-pix_fmt",
         "yuv420p",
         "-color_primaries",
@@ -148,7 +149,10 @@ def render_short(
             checker.check_frame(fi, boxes)
             surface.flushAndSubmit()
 
-            grain.apply_inplace(buf, fi, chroma_shift_px=chroma_px)
+            if paper_bank is not None:
+                paper_bank.apply_inplace(buf, fi)
+            elif grain is not None:
+                grain.apply_inplace(buf, fi, chroma_shift_px=chroma_px)
             proc.stdin.write(buf.tobytes())
 
             if fi in proof_frame_map:

@@ -23,6 +23,11 @@ class CaptionChunk:
 
 
 _PUNCT_RE = re.compile(r"[^\wа-яА-ЯёЁ0-9+-]+", re.UNICODE)
+_HANGING_RU = {
+    "в", "во", "на", "и", "а", "но", "к", "ко", "с", "со", "у", "о", "об",
+    "от", "до", "по", "за", "из", "для", "при", "как", "что", "или", "не",
+    "ни", "бы", "же", "ли", "то", "да", "про", "без", "над", "под", "через",
+}
 
 
 def normalize_word(w: str) -> str:
@@ -87,18 +92,28 @@ class WordTrack:
         s, e = hits[occurrence - 1]
         return s if edge == "start" else e
 
-    def build_caption_chunks(self, max_words: int = 3, max_chars: int = 24, max_gap: float = 0.45) -> list[CaptionChunk]:
-        """Group words into crisp 2-3 word editorial caption chunks without breaking terms."""
+    def build_caption_chunks(
+        self,
+        max_words: int = 3,
+        max_chars: int = 24,
+        max_gap: float = 0.45,
+        min_dur: float = 0.58,
+    ) -> list[CaptionChunk]:
+        """Group words into crisp 2-4 word editorial caption chunks without orphan Russian prepositions."""
         chunks: list[CaptionChunk] = []
         buf: list[WordToken] = []
-        for tok in self.words:
+        for idx_w, tok in enumerate(self.words):
             if buf:
                 gap = tok.start - buf[-1].end
                 cur_chars = sum(len(x.text) for x in buf) + len(buf)
                 ends_sentence = buf[-1].text.endswith((".", "!", "?", ":", ";", "—"))
+                last_is_hanging = buf[-1].norm in _HANGING_RU and not ends_sentence
+                # Allow 1 extra word rather than stranding a preposition at end of chunk
+                limit_words = max_words + (1 if last_is_hanging else 0)
+                limit_chars = max_chars + (7 if last_is_hanging else 0)
                 if (
-                    len(buf) >= max_words
-                    or cur_chars + len(tok.text) > max_chars
+                    len(buf) >= limit_words
+                    or cur_chars + len(tok.text) > limit_chars
                     or gap > max_gap
                     or ends_sentence
                 ):
@@ -107,11 +122,35 @@ class WordTrack:
             buf.append(tok)
         if buf:
             chunks.append(CaptionChunk(words=buf, start=buf[0].start, end=buf[-1].end))
-        # Extend chunk end slightly to bridge micro-gaps cleanly
+
+        # Pull orphan trailing Russian preposition forward into the next chunk when possible
+        balanced: list[CaptionChunk] = []
+        i = 0
+        while i < len(chunks):
+            ch = chunks[i]
+            if (
+                i + 1 < len(chunks)
+                and len(ch.words) >= 2
+                and ch.words[-1].norm in _HANGING_RU
+                and not ch.words[-1].text.endswith((".", "!", "?", ":", ";", "—"))
+                and (chunks[i + 1].start - ch.words[-1].end) < 0.35
+                and len(chunks[i + 1].words) <= max_words
+            ):
+                moved = ch.words[-1]
+                left_words = ch.words[:-1]
+                balanced.append(CaptionChunk(words=left_words, start=left_words[0].start, end=left_words[-1].end))
+                nxt = chunks[i + 1]
+                new_nxt_words = [moved] + nxt.words
+                chunks[i + 1] = CaptionChunk(words=new_nxt_words, start=moved.start, end=nxt.end)
+            else:
+                balanced.append(ch)
+            i += 1
+
+        # Extend chunk end gently to bridge micro-gaps and meet minimum comfortable hold
         smoothed: list[CaptionChunk] = []
-        for i, ch in enumerate(chunks):
-            end = ch.end + 0.14
-            if i + 1 < len(chunks):
-                end = min(end, chunks[i + 1].start - 0.02)
+        for i, ch in enumerate(balanced):
+            end = max(ch.end + 0.14, ch.start + min_dur)
+            if i + 1 < len(balanced):
+                end = min(end, balanced[i + 1].start - 0.02)
             smoothed.append(CaptionChunk(words=ch.words, start=ch.start, end=max(ch.end, end)))
         return smoothed

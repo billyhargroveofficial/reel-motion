@@ -1,0 +1,97 @@
+{
+  "paper_slide": [
+    {
+      "file": "paper_slide_0.wav",
+      "title": "Quiet Page Turn - 8",
+      "license": "cc0",
+      "creator": "SpaceJoe",
+      "url": "https://cdn.freesound.org/previews/484/484968_6150892-hq.mp3"
+    },
+    {
+      "file": "paper_slide_1.wav",
+      "title": "Page Turn 1",
+      "license": "cc0",
+      "creator": "mateusboga",
+      "url": "https://cdn.freesound.org/previews/614/614079_2476748-hq.mp3"
+    },
+    {
+      "file": "paper_slide_2.wav",
+      "title": "Page Turn 3",
+      "license": "cc0",
+      "creator": "mateusboga",
+      "url": "https://cdn.freesound.org/previews/614/614083_2476748-hq.mp3"
+    }
+  ],
+  "pen_stroke": [
+    {
+      "file": "pen_stroke_0.wav",
+      "title": "Pencil Writing on Paper",
+      "license": "cc0",
+      "creator": "elliotlp",
+      "url": "https://cdn.freesound.org/previews/277/277312_2017016-hq.mp3"
+    },
+    {
+      "file": "pen_stroke_1.wav",
+      "title": "Underlining Stroke on Paper",
+      "license": "cc0",
+      "creator": "zembacraftworks",
+      "url": "https://cdn.freesound.org/previews/428/428338_8617763-hq.mp3"
+    }
+  ],
+  "shutter_click": [
+    {
+      "file": "shutter_click_0.wav",
+      "title": "Typewriter - single key - type 3.wav",
+      "license": "cc0",
+      "creator": "yottasounds",
+      "url": "https://cdn.freesound.org/previews/380/380136_3249786-hq.mp3"
+    },
+    {
+      "file": "shutter_click_1.wav",
+      "title": "Typewriter - single key - type 2.wav",
+      "license": "cc0",
+      "creator": "yottasounds",
+      "url": "https://cdn.freesound.org/previews/380/380137_3249786-hq.mp3"
+    },
+    {
+      "file": "shutter_click_2.wav",
+      "title": "Typewriter - single key - type 1.wav",
+      "license": "cc0",
+      "creator": "yottasounds",
+      "url": "https://cdn.freesound.org/previews/380/380138_3249786-hq.mp3"
+    }
+  ],
+  "felt_thump": [
+    {
+      "file": "felt_thump_0.wav",
+      "title": "soft snare.wav",
+      "license": "cc0",
+      "creator": "zinzan_101",
+      "url": "https://cdn.freesound.org/previews/91/91794_1491361-hq.mp3"
+    },
+    {
+      "file": "felt_thump_1.wav",
+      "title": "Punch Land Soft",
+      "license": "cc0",
+      "creator": "CJspellsfish",
+      "url": "https://cdn.freesound.org/previews/686/686321_13355471-hq.mp3"
+    },
+    {
+      "file": "felt_thump_2.wav",
+      "title": "Metal Object Soft Hits.aif",
+      "license": "cc0",
+      "creator": "RutgerMuller",
+      "url": "https://cdn.freesound.org/previews/104/104364_179538-hq.mp3"
+    }
+  ],
+  "paper_crumple": [
+    {
+      "file": "paper_crumple_0.wav",
+      "title": "paper crinkle",
+      "license": "cc0",
+      "creator": "charlesart",
+      "url": "https://cdn.freesound.org/previews/513/513303_10403568-hq.mp3"
+    }
+  ],
+  "room_tone": []
+}

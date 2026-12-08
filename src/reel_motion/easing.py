@@ -89,5 +89,33 @@ def ease_editorial(t: float, t0: float, duration: float = 0.28) -> float:
     return cubic_bezier(progress(t, t0, duration), 0.16, 1.0, 0.30, 1.0)
 
 
+def ease_swiss_in(t: float, t0: float, duration: float = 0.30) -> float:
+    """Swiss Editorial enter: sharp deceleration, 0% overshoot (never bouncy on text/math)."""
+    return cubic_bezier(progress(t, t0, duration), 0.16, 1.0, 0.30, 1.0)
+
+
+def ease_swiss_out(t: float, t0: float, duration: float = 0.16) -> float:
+    """Swiss Editorial exit: 2x faster than enter, clean acceleration out."""
+    return cubic_bezier(progress(t, t0, duration), 0.70, 0.0, 0.84, 0.0)
+
+
+def ease_swiss_heavy(t: float, t0: float, duration: float = 0.38) -> float:
+    """Weighted print-sheet settle for big architectural shifts and wipes."""
+    return cubic_bezier(progress(t, t0, duration), 0.19, 1.0, 0.22, 1.0)
+
+
+def quantize_time(t: float, fps: float = 12.0) -> float:
+    """Mixed-framerate helper (e.g. 12fps print stamps / ink boil on a 60fps camera)."""
+    return math.floor(t * fps) / fps
+
+
+def camera_push(t: float, t0: float, t1: float, s0: float = 1.0, s1: float = 1.036) -> float:
+    """Continuous extrapolated camera zoom that never stalls to zero velocity before a cut."""
+    span = max(0.5, t1 - t0)
+    # Extrapolate slightly past t1 so motion feels alive across the edit
+    u = max(0.0, (t - t0) / (span + 0.35))
+    return s0 + (s1 - s0) * u
+
+
 def lerp(a: float, b: float, u: float) -> float:
     return a + (b - a) * u
