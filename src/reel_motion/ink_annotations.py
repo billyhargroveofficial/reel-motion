@@ -247,3 +247,137 @@ def draw_column_wipe(
             x, y0, x, y1,
             skia.Paint(Color=sk_color(theme.ink, 0.14), StrokeWidth=1.5),
         )
+
+
+def draw_check_icon(
+    canvas: skia.Canvas,
+    cx: float,
+    cy: float,
+    size: float,
+    color_hex: str,
+    u: float = 1.0,
+    stroke_w: float | None = None,
+    alpha: float = 1.0,
+    frame_idx: int | None = None,
+    badge_bg_hex: str | None = None,
+) -> Rect:
+    """Crisp vector checkmark icon (zero font/glyph dependency, optional progressive reveal & ink boil)."""
+    u = clamp01(u)
+    box = Rect(cx - size * 0.5, cy - size * 0.5, size, size)
+    if u <= 0.005 or alpha <= 0.005 or size <= 0.0:
+        return Rect(cx, cy, 0.0, 0.0)
+
+    sw = float(stroke_w) if stroke_w is not None else max(2.2, size * 0.14)
+
+    if badge_bg_hex is not None:
+        r = size * 0.62
+        canvas.drawCircle(
+            cx,
+            cy,
+            r,
+            skia.Paint(Color=sk_color(badge_bg_hex, alpha * 0.16 * min(1.0, u * 2.0)), AntiAlias=True),
+        )
+        canvas.drawCircle(
+            cx,
+            cy,
+            r,
+            skia.Paint(
+                Color=sk_color(color_hex, alpha * 0.55 * min(1.0, u * 2.0)),
+                Style=skia.Paint.kStroke_Style,
+                StrokeWidth=max(1.5, sw * 0.45),
+                AntiAlias=True,
+            ),
+        )
+
+    path = skia.Path()
+    path.moveTo(cx - size * 0.36, cy + size * 0.02)
+    path.lineTo(cx - size * 0.08, cy + size * 0.30)
+    path.lineTo(cx + size * 0.38, cy - size * 0.28)
+    sub = _trim_path(path, u)
+
+    paint_kwargs: dict = dict(
+        Color=sk_color(color_hex, alpha),
+        Style=skia.Paint.kStroke_Style,
+        StrokeWidth=sw,
+        StrokeCap=skia.Paint.kRound_Cap,
+        StrokeJoin=skia.Paint.kRound_Join,
+        AntiAlias=True,
+    )
+    if frame_idx is not None:
+        paint_kwargs["PathEffect"] = _boil_effect(frame_idx, seg_len=max(6.0, size * 0.35), dev=0.7, salt=101)
+    canvas.drawPath(sub, skia.Paint(**paint_kwargs))
+    return box
+
+
+def draw_cross_icon(
+    canvas: skia.Canvas,
+    cx: float,
+    cy: float,
+    size: float,
+    color_hex: str,
+    u: float = 1.0,
+    stroke_w: float | None = None,
+    alpha: float = 1.0,
+    frame_idx: int | None = None,
+    badge_bg_hex: str | None = None,
+) -> Rect:
+    """Crisp vector X/cross icon (zero font/glyph dependency, optional progressive reveal & ink boil)."""
+    u = clamp01(u)
+    box = Rect(cx - size * 0.5, cy - size * 0.5, size, size)
+    if u <= 0.005 or alpha <= 0.005 or size <= 0.0:
+        return Rect(cx, cy, 0.0, 0.0)
+
+    sw = float(stroke_w) if stroke_w is not None else max(2.2, size * 0.14)
+
+    if badge_bg_hex is not None:
+        r = size * 0.62
+        canvas.drawCircle(
+            cx,
+            cy,
+            r,
+            skia.Paint(Color=sk_color(badge_bg_hex, alpha * 0.16 * min(1.0, u * 2.0)), AntiAlias=True),
+        )
+        canvas.drawCircle(
+            cx,
+            cy,
+            r,
+            skia.Paint(
+                Color=sk_color(color_hex, alpha * 0.55 * min(1.0, u * 2.0)),
+                Style=skia.Paint.kStroke_Style,
+                StrokeWidth=max(1.5, sw * 0.45),
+                AntiAlias=True,
+            ),
+        )
+
+    d = size * 0.30
+    u1 = clamp01(u / 0.55)
+    u2 = clamp01((u - 0.45) / 0.55)
+
+    base_kwargs: dict = dict(
+        Color=sk_color(color_hex, alpha),
+        Style=skia.Paint.kStroke_Style,
+        StrokeWidth=sw,
+        StrokeCap=skia.Paint.kRound_Cap,
+        StrokeJoin=skia.Paint.kRound_Join,
+        AntiAlias=True,
+    )
+
+    if u1 > 0.005:
+        p1 = skia.Path()
+        p1.moveTo(cx - d, cy - d)
+        p1.lineTo(cx + d, cy + d)
+        kw1 = dict(base_kwargs)
+        if frame_idx is not None:
+            kw1["PathEffect"] = _boil_effect(frame_idx, seg_len=max(6.0, size * 0.35), dev=0.7, salt=131)
+        canvas.drawPath(_trim_path(p1, u1), skia.Paint(**kw1))
+
+    if u2 > 0.005:
+        p2 = skia.Path()
+        p2.moveTo(cx + d, cy - d)
+        p2.lineTo(cx - d, cy + d)
+        kw2 = dict(base_kwargs)
+        if frame_idx is not None:
+            kw2["PathEffect"] = _boil_effect(frame_idx, seg_len=max(6.0, size * 0.35), dev=0.7, salt=163)
+        canvas.drawPath(_trim_path(p2, u2), skia.Paint(**kw2))
+
+    return box

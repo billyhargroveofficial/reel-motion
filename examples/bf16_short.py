@@ -32,10 +32,13 @@ from reel_motion import (
     render_short,
 )
 
-VOICE_MASTER = Path("/Users/billy/harness-temp/quantization-explainer/tts_drama3/full_drama3_48k.wav")
-TIMING_JSON = Path("/Users/billy/harness-temp/quantization-explainer/tts_drama3/timing_drama3.json")
-WORDS_JSON = Path("/Users/billy/harness-temp/quantization-explainer/tts_drama3/words_by_scene.json")
-OUT_ROOT = Path("/Users/billy/harness-temp/reel-motion-mvp")
+import os
+
+DATA_ROOT = Path(os.environ.get("REEL_MOTION_DATA_DIR", "./data/bf16_short"))
+VOICE_MASTER = DATA_ROOT / "full_drama3_48k.wav"
+TIMING_JSON = DATA_ROOT / "timing_drama3.json"
+WORDS_JSON = DATA_ROOT / "words_by_scene.json"
+OUT_ROOT = Path(os.environ.get("REEL_MOTION_OUT_DIR", "./out/bf16_short"))
 
 
 def build_bf16_short(theme_name: str, out_dir: Path) -> None:

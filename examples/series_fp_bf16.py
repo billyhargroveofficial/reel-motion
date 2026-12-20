@@ -44,8 +44,10 @@ from reel_motion.blocks_mobile import (
 from reel_motion.character import CharacterCue, CharacterTrack, draw_margin_editor
 from reel_motion.components import sk_color
 
-AUDIO_DIR = Path("/Users/billy/harness-temp/reel-motion-v2/audio")
-OUT_DIR = Path("/Users/billy/harness-temp/reel-motion-v2/out")
+import os
+
+AUDIO_DIR = Path(os.environ.get("REEL_MOTION_AUDIO_DIR", "./data/series_fp_bf16/audio"))
+OUT_DIR = Path(os.environ.get("REEL_MOTION_OUT_DIR", "./out/series_fp_bf16"))
 
 
 def load_clean_words(json_path: Path, duration: float) -> WordTrack:

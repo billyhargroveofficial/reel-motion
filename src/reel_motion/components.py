@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 from dataclasses import dataclass
 
 import skia
@@ -18,9 +19,147 @@ from .easing import (
     spring_snappy,
 )
 from .layout import Rect, SafeProfile
-from .math_typst import draw_typst_in_rect, render_typst_formula, trim_transparent_image
+from .math_typst import draw_typst_in_rect, get_typst_image, render_typst_formula, trim_transparent_image
 from .themes import ASSETS_DIR, Theme, hex_to_rgba
 from .timing import CaptionChunk
+
+
+DEFAULT_FALLBACK_FONTS: tuple[str, ...] = (
+    "Onest-SemiBold.ttf",
+    "InterTight-SemiBold.ttf",
+    "STIXTwoMath-Regular.otf",
+    "IBMPlexMono-Medium.ttf",
+)
+
+_DEFAULT_FALLBACK_TYPEFACES: list[skia.Typeface] | None = None
+_FALLBACK_FONT_CACHE: dict[tuple[int, float], skia.Font] = {}
+_MISSING_GLYPHS: dict[str, int] = {}
+_MISSING_GLYPH_DETAILS: dict[str, str] = {}
+_WARNED_MISSING_GLYPHS: set[tuple[str, str]] = set()
+
+
+def get_missing_glyphs() -> dict[str, int]:
+    """Return mapping `{char: hit_count}` for glyphs missing across primary + fallback fonts."""
+    return dict(_MISSING_GLYPHS)
+
+
+def get_missing_glyph_details() -> dict[str, str]:
+    """Return diagnostic details `{char: message}` for unresolved `.notdef` glyphs."""
+    return dict(_MISSING_GLYPH_DETAILS)
+
+
+def reset_missing_glyphs() -> None:
+    """Clear accumulated `.notdef` glyph QA counters and one-time warning cache."""
+    _MISSING_GLYPHS.clear()
+    _MISSING_GLYPH_DETAILS.clear()
+    _WARNED_MISSING_GLYPHS.clear()
+
+
+def _get_default_fallback_typefaces() -> list[skia.Typeface]:
+    global _DEFAULT_FALLBACK_TYPEFACES
+    if _DEFAULT_FALLBACK_TYPEFACES is None:
+        loaded: list[skia.Typeface] = []
+        for fname in DEFAULT_FALLBACK_FONTS:
+            p = ASSETS_DIR / fname
+            if p.exists():
+                tf = skia.Typeface.MakeFromFile(str(p))
+                if tf is not None:
+                    loaded.append(tf)
+        _DEFAULT_FALLBACK_TYPEFACES = loaded
+    return _DEFAULT_FALLBACK_TYPEFACES
+
+
+def _cached_sized_font(tf: skia.Typeface, size: float) -> skia.Font:
+    key = (id(tf), round(float(size), 2))
+    cached = _FALLBACK_FONT_CACHE.get(key)
+    if cached is not None:
+        return cached
+    f = skia.Font(tf, float(size))
+    f.setEdging(skia.Font.Edging.kAntiAlias)
+    f.setSubpixel(True)
+    _FALLBACK_FONT_CACHE[key] = f
+    return f
+
+
+def _typeface_family_name(font: skia.Font) -> str:
+    try:
+        tf = font.getTypeface()
+        if tf is not None:
+            name = tf.getFamilyName()
+            if name:
+                return str(name)
+    except Exception:
+        pass
+    return "<unknown>"
+
+
+def _record_missing_glyph(ch: str, primary_font: skia.Font, text_sample: str) -> None:
+    _MISSING_GLYPHS[ch] = _MISSING_GLYPHS.get(ch, 0) + 1
+    fam = _typeface_family_name(primary_font)
+    codepoint = f"U+{ord(ch):04X}"
+    detail = f"glyph {ch!r} ({codepoint}) missing in {fam} and all fallback fonts (sample={text_sample[:40]!r})"
+    _MISSING_GLYPH_DETAILS.setdefault(ch, detail)
+    warn_key = (fam, ch)
+    if warn_key not in _WARNED_MISSING_GLYPHS:
+        _WARNED_MISSING_GLYPHS.add(warn_key)
+        warnings.warn(f"[reel-motion QA] {detail}", RuntimeWarning, stacklevel=3)
+
+
+def _has_glyph(font: skia.Font, ch: str) -> bool:
+    glyphs = font.textToGlyphs(ch)
+    return bool(glyphs) and all(g != 0 for g in glyphs)
+
+
+def _split_font_runs(
+    text: str,
+    primary_font: skia.Font,
+    fallback_typefaces: list[skia.Typeface] | None = None,
+    record_missing: bool = True,
+) -> list[tuple[str, skia.Font]]:
+    """Split text into contiguous `(substring, font)` runs with automatic `.notdef` fallback."""
+    if not text:
+        return []
+    glyphs = primary_font.textToGlyphs(text)
+    if 0 not in glyphs:
+        return [(text, primary_font)]
+
+    fb_list = fallback_typefaces if fallback_typefaces is not None else _get_default_fallback_typefaces()
+    size = float(primary_font.getSize())
+
+    runs: list[tuple[str, skia.Font]] = []
+    cur_chars: list[str] = []
+    cur_font: skia.Font | None = None
+
+    for ch in text:
+        if ord(ch) < 32 or ch in "\u200b\ufeff":
+            chosen = primary_font
+        elif _has_glyph(primary_font, ch):
+            chosen = primary_font
+        else:
+            chosen = primary_font
+            found = False
+            for fb_tf in fb_list:
+                fb_font = _cached_sized_font(fb_tf, size)
+                if _has_glyph(fb_font, ch):
+                    chosen = fb_font
+                    found = True
+                    break
+            if not found and record_missing:
+                _record_missing_glyph(ch, primary_font, text)
+
+        if cur_font is None:
+            cur_font = chosen
+            cur_chars.append(ch)
+        elif chosen is cur_font:
+            cur_chars.append(ch)
+        else:
+            runs.append(("".join(cur_chars), cur_font))
+            cur_font = chosen
+            cur_chars = [ch]
+
+    if cur_chars and cur_font is not None:
+        runs.append(("".join(cur_chars), cur_font))
+    return runs
 
 
 def sk_color(hex_str: str, alpha: float = 1.0) -> int:
@@ -48,9 +187,9 @@ def make_variable_typeface(path: str, weight: float | None = None) -> skia.Typef
 
 
 class FontBank:
-    """Loaded Skia typefaces with guaranteed Cyrillic coverage and exact static/variable weights."""
+    """Loaded Skia typefaces with guaranteed Cyrillic coverage, exact weights, and `.notdef` fallback chain."""
 
-    def __init__(self, theme: Theme) -> None:
+    def __init__(self, theme: Theme, fallback_typefaces: list[skia.Typeface] | None = None) -> None:
         self.theme = theme
         self.display_bold = make_variable_typeface(str(theme.font_path(theme.font_display)), weight=630)
         # Prefer dedicated static Medium/Regular companions when available (CoreText ignores variable clones)
@@ -69,6 +208,14 @@ class FontBank:
         self.body_bold = make_variable_typeface(str(theme.font_path(theme.font_body)), weight=600)
         self.mono_med = make_variable_typeface(str(theme.font_path(theme.font_mono)))
         self.mono_bold = make_variable_typeface(str(theme.font_path(theme.font_mono_bold)))
+        self.fallback_typefaces: list[skia.Typeface] = (
+            list(fallback_typefaces) if fallback_typefaces is not None else list(_get_default_fallback_typefaces())
+        )
+
+    @property
+    def missing_glyphs(self) -> dict[str, int]:
+        """Current QA counter of glyphs missing even after fallback resolution."""
+        return get_missing_glyphs()
 
     def font(self, tf: skia.Typeface, size: float) -> skia.Font:
         f = skia.Font(tf, size)
@@ -76,19 +223,97 @@ class FontBank:
         f.setSubpixel(True)
         return f
 
+    def check_text_glyphs(self, text: str, font: skia.Font) -> list[str]:
+        """Return unique characters in `text` that map to `.notdef` (glyph_id == 0) in `font`."""
+        missing: list[str] = []
+        seen: set[str] = set()
+        for ch in text:
+            if ch in seen or ord(ch) < 32:
+                continue
+            if not _has_glyph(font, ch):
+                missing.append(ch)
+                seen.add(ch)
+        return missing
 
-def measure_tracked_text(text: str, font: skia.Font, tracking_em: float = 0.0) -> float:
-    """Measure string width including editorial letter-spacing (tracking in em)."""
+    def resolve_font_for_char(self, ch: str, primary_font: skia.Font) -> tuple[skia.Font, bool]:
+        """Resolve a single character against `primary_font` and `self.fallback_typefaces`."""
+        if _has_glyph(primary_font, ch):
+            return primary_font, True
+        size = float(primary_font.getSize())
+        for fb_tf in self.fallback_typefaces:
+            fb_font = _cached_sized_font(fb_tf, size)
+            if _has_glyph(fb_font, ch):
+                return fb_font, True
+        return primary_font, False
+
+
+def _measure_run(run_text: str, run_font: skia.Font, tr: float) -> tuple[float, int]:
+    glyphs = run_font.textToGlyphs(run_text)
+    if not glyphs:
+        return 0.0, 0
+    if abs(tr) < 1e-4:
+        return float(run_font.measureText(run_text)), len(glyphs)
+    widths = run_font.getWidths(glyphs)
+    if not widths:
+        return 0.0, 0
+    return float(sum(widths) + tr * max(0, len(widths) - 1)), len(widths)
+
+
+def _draw_run(
+    canvas: skia.Canvas,
+    run_text: str,
+    x: float,
+    y: float,
+    run_font: skia.Font,
+    paint: skia.Paint,
+    tr: float,
+) -> tuple[float, int]:
+    glyphs = run_font.textToGlyphs(run_text)
+    if not glyphs:
+        return 0.0, 0
+    if abs(tr) < 1e-4:
+        canvas.drawString(run_text, x, y, run_font, paint)
+        return float(run_font.measureText(run_text)), len(glyphs)
+    widths = run_font.getWidths(glyphs)
+    if not widths:
+        return 0.0, 0
+    xpos: list[float] = []
+    cur = 0.0
+    for w in widths:
+        xpos.append(cur)
+        cur += float(w) + tr
+    blob = skia.TextBlob.MakeFromPosTextH(run_text, xpos, y, run_font)
+    if blob is not None:
+        canvas.drawTextBlob(blob, x, 0.0, paint)
+    else:
+        canvas.drawString(run_text, x, y, run_font, paint)
+    return cur - tr, len(widths)
+
+
+def measure_tracked_text(
+    text: str,
+    font: skia.Font,
+    tracking_em: float = 0.0,
+    fallback_typefaces: list[skia.Typeface] | None = None,
+) -> float:
+    """Measure string width including editorial letter-spacing and automatic `.notdef` per-glyph fallback."""
     if not text:
         return 0.0
-    if abs(tracking_em) < 1e-4:
-        return float(font.measureText(text))
-    glyphs = font.textToGlyphs(text)
-    widths = font.getWidths(glyphs)
-    if not widths:
-        return 0.0
-    tr = tracking_em * font.getSize()
-    return float(sum(widths) + tr * max(0, len(widths) - 1))
+    tr = tracking_em * float(font.getSize())
+    runs = _split_font_runs(text, font, fallback_typefaces=fallback_typefaces, record_missing=True)
+    if len(runs) == 1:
+        w, _ = _measure_run(runs[0][0], runs[0][1], tr)
+        return w
+    total = 0.0
+    drawn_runs = 0
+    for run_text, run_font in runs:
+        rw, cnt = _measure_run(run_text, run_font, tr)
+        if cnt > 0:
+            if drawn_runs > 0:
+                total += tr
+            total += rw
+            drawn_runs += 1
+    return total
 
 
 def draw_tracked_string(
@@ -99,29 +324,26 @@ def draw_tracked_string(
     font: skia.Font,
     paint: skia.Paint,
     tracking_em: float = 0.0,
+    fallback_typefaces: list[skia.Typeface] | None = None,
 ) -> float:
-    """Draw Cyrillic/Latin text with exact editorial letter-spacing using Skia PosTextH TextBlob."""
+    """Draw Cyrillic/Latin/math text with editorial tracking and automatic `.notdef` per-glyph fallback."""
     if not text:
         return 0.0
-    if abs(tracking_em) < 1e-4:
-        canvas.drawString(text, x, y, font, paint)
-        return float(font.measureText(text))
-    glyphs = font.textToGlyphs(text)
-    widths = font.getWidths(glyphs)
-    if not widths:
-        return 0.0
-    tr = tracking_em * font.getSize()
-    xpos: list[float] = []
-    cur = 0.0
-    for w in widths:
-        xpos.append(cur)
-        cur += float(w) + tr
-    blob = skia.TextBlob.MakeFromPosTextH(text, xpos, y, font)
-    if blob is not None:
-        canvas.drawTextBlob(blob, x, 0.0, paint)
-    else:
-        canvas.drawString(text, x, y, font, paint)
-    return cur - tr
+    tr = tracking_em * float(font.getSize())
+    runs = _split_font_runs(text, font, fallback_typefaces=fallback_typefaces, record_missing=True)
+    if len(runs) == 1:
+        w, _ = _draw_run(canvas, runs[0][0], x, y, runs[0][1], paint, tr)
+        return w
+    cur_x = x
+    drawn_runs = 0
+    for run_text, run_font in runs:
+        if drawn_runs > 0:
+            cur_x += tr
+        rw, cnt = _draw_run(canvas, run_text, cur_x, y, run_font, paint, tr)
+        if cnt > 0:
+            cur_x += rw
+            drawn_runs += 1
+    return cur_x - x
 
 
 def draw_editorial_background(
@@ -336,18 +558,41 @@ def draw_bit_bar(
     # Header line: format name + byte badge + max value
     header_y = box.y + 30
     name_color = theme.danger if overflow_u > 0.35 else theme.ink
-    canvas.drawString(fmt.name, box.x, header_y, f_title, skia.Paint(Color=sk_color(name_color, clamp01(enter_u * 1.4)), AntiAlias=True))
+    name_w = draw_tracked_string(
+        canvas,
+        fmt.name,
+        box.x,
+        header_y,
+        f_title,
+        skia.Paint(Color=sk_color(name_color, clamp01(enter_u * 1.4)), AntiAlias=True),
+        fallback_typefaces=fonts.fallback_typefaces,
+    )
 
-    name_w = f_title.measureText(fmt.name)
     badge_txt = f"  ·  {fmt.bytes_label}  ·  {fmt.sign_bits + fmt.exp_bits + fmt.frac_bits} БИТ"
-    canvas.drawString(badge_txt, box.x + name_w, header_y - 2, f_meta, skia.Paint(Color=sk_color(theme.ink_muted, clamp01(enter_u)), AntiAlias=True))
+    draw_tracked_string(
+        canvas,
+        badge_txt,
+        box.x + name_w,
+        header_y - 2,
+        f_meta,
+        skia.Paint(Color=sk_color(theme.ink_muted, clamp01(enter_u)), AntiAlias=True),
+        fallback_typefaces=fonts.fallback_typefaces,
+    )
 
     right_txt = subtitle_right if subtitle_right is not None else f"MAX {fmt.max_label}"
     if overflow_u > 0.35:
         right_txt = "OVERFLOW → ∞"
-    rw = f_meta.measureText(right_txt)
+    rw = measure_tracked_text(right_txt, f_meta, fallback_typefaces=fonts.fallback_typefaces)
     right_col = theme.danger if overflow_u > 0.35 else (theme.accent if focus_part == "exp" else theme.ink_muted)
-    canvas.drawString(right_txt, box.x2 - rw, header_y - 2, f_meta, skia.Paint(Color=sk_color(right_col, clamp01(enter_u)), AntiAlias=True))
+    draw_tracked_string(
+        canvas,
+        right_txt,
+        box.x2 - rw,
+        header_y - 2,
+        f_meta,
+        skia.Paint(Color=sk_color(right_col, clamp01(enter_u)), AntiAlias=True),
+        fallback_typefaces=fonts.fallback_typefaces,
+    )
 
     # Bit cells geometry
     total_bits = fmt.sign_bits + fmt.exp_bits + fmt.frac_bits
@@ -525,10 +770,18 @@ def draw_overflow_meter(
     for pos, lbl in ticks:
         tx = lerp(x1, x2, pos)
         canvas.drawLine(tx, axis_y - 10, tx, axis_y + 10, skia.Paint(Color=sk_color(theme.ink_muted, 0.8), StrokeWidth=2.0))
-        lw = f_mono.measureText(lbl)
+        lw = measure_tracked_text(lbl, f_mono, fallback_typefaces=fonts.fallback_typefaces)
         lx = max(x1, min(x2 - lw, tx - lw * 0.5))
         c = theme.danger if (mode == "fp16" and pos >= 0.68) else theme.ink_muted
-        canvas.drawString(lbl, lx, axis_y + 42, f_mono, skia.Paint(Color=sk_color(c, 0.95), AntiAlias=True))
+        draw_tracked_string(
+            canvas,
+            lbl,
+            lx,
+            axis_y + 42,
+            f_mono,
+            skia.Paint(Color=sk_color(c, 0.95), AntiAlias=True),
+            fallback_typefaces=fonts.fallback_typefaces,
+        )
 
     # Moving carriage
     u = clamp01(value_u)
@@ -552,9 +805,25 @@ def draw_overflow_meter(
 
     # Top readout inside gauge
     tag = "FP16 · 5 БИТ МАСШТАБА" if mode == "fp16" else "BF16 · 8 БИТ МАСШТАБА"
-    canvas.drawString(tag, x1, box.y + 38, f_mono, skia.Paint(Color=sk_color(theme.ink_muted, 0.95), AntiAlias=True))
-    nw = f_big.measureText(num_str)
-    canvas.drawString(num_str, x2 - nw + jx, box.y + 44, f_big, skia.Paint(Color=sk_color(col, 1.0), AntiAlias=True))
+    draw_tracked_string(
+        canvas,
+        tag,
+        x1,
+        box.y + 38,
+        f_mono,
+        skia.Paint(Color=sk_color(theme.ink_muted, 0.95), AntiAlias=True),
+        fallback_typefaces=fonts.fallback_typefaces,
+    )
+    nw = measure_tracked_text(num_str, f_big, fallback_typefaces=fonts.fallback_typefaces)
+    draw_tracked_string(
+        canvas,
+        num_str,
+        x2 - nw + jx,
+        box.y + 44,
+        f_big,
+        skia.Paint(Color=sk_color(col, 1.0), AntiAlias=True),
+        fallback_typefaces=fonts.fallback_typefaces,
+    )
 
     canvas.restore()
     return box
@@ -575,14 +844,13 @@ def draw_typst_callout(
     if u <= 0.01:
         return Rect(slot.x, slot.y, 0, 0)
 
-    raw_img, _, _ = render_typst_formula(
+    img = get_typst_image(
         expr=typst_expr,
         ink_hex=theme.ink,
         font_size_pt=24.0,
         ppi=288.0,
         math_font=theme.font_math_family,
     )
-    img = trim_transparent_image(raw_img)
     iw, ih = img.width(), img.height()
 
     # Hairline editorial label on top-left
@@ -591,7 +859,15 @@ def draw_typst_callout(
 
     f_tag = fonts.font(fonts.mono_med, 19)
     canvas.drawLine(slot.x, slot.y + 6, slot.x + 28, slot.y + 6, skia.Paint(Color=sk_color(theme.accent, clamp01(u)), StrokeWidth=2.5))
-    canvas.drawString(tag_label.upper(), slot.x + 38, slot.y + 13, f_tag, skia.Paint(Color=sk_color(theme.ink_muted, clamp01(u)), AntiAlias=True))
+    draw_tracked_string(
+        canvas,
+        tag_label.upper(),
+        slot.x + 38,
+        slot.y + 13,
+        f_tag,
+        skia.Paint(Color=sk_color(theme.ink_muted, clamp01(u)), AntiAlias=True),
+        fallback_typefaces=fonts.fallback_typefaces,
+    )
 
     max_w = slot.w - 16
     max_h = slot.h - 44
@@ -782,19 +1058,21 @@ def draw_captions(
         wx = (slot.x + 8.0) if align == "left" else (slot.x + (slot.w - lw) * 0.5)
         wy = start_y + li * line_h
         for tok in ln:
-            ww = f_cap.measureText(tok.text)
+            ww = measure_tracked_text(tok.text, f_cap, fallback_typefaces=fonts.fallback_typefaces)
             if tok.index == active_word_idx:
                 col = theme.accent
             elif t > tok.end + 0.04:
                 col = theme.ink
             else:
                 col = future_hex
-            canvas.drawString(
+            draw_tracked_string(
+                canvas,
                 tok.text,
                 wx,
                 wy,
                 f_cap,
                 skia.Paint(Color=sk_color(col, u_in), AntiAlias=True),
+                fallback_typefaces=fonts.fallback_typefaces,
             )
             wx += ww + space_w
 

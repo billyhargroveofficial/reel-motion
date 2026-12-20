@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import subprocess
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
 import numpy as np
 import skia
 
+from .components import get_missing_glyph_details, get_missing_glyphs, reset_missing_glyphs
 from .layout import LayoutChecker, Rect, SafeProfile, draw_shorts_ui_overlay
+from .math_typst import get_typst_auto_expand_events, reset_typst_auto_expand_events
 from .postprocess import GrainBank, PaperStockBank
 from .themes import Theme
 
@@ -28,6 +30,12 @@ class RenderReport:
     render_wall_sec: float
     violations_count: int
     sample_violations: list[str]
+    clip_warnings_count: int = 0
+    sample_clip_warnings: list[str] = field(default_factory=list)
+    missing_glyphs_count: int = 0
+    missing_glyphs: dict[str, int] = field(default_factory=dict)
+    missing_glyph_warnings: list[str] = field(default_factory=list)
+    typst_auto_expand_count: int = 0
 
 
 def _save_contact_sheet(frames_rgba: list[tuple[str, np.ndarray]], out_jpg: Path, cols: int = 4) -> None:
@@ -69,6 +77,8 @@ def render_short(
     out_dir: Path,
     stem: str,
     proof_times: list[float] | None = None,
+    checker: LayoutChecker | None = None,
+    inner_pad: float = 0.0,
 ) -> RenderReport:
     """Render 1080x1920 @ 60fps MP4 via Skia -> FFmpeg pipe + clean & Safe-Zone QA sheets."""
     t_wall0 = time.perf_counter()
@@ -86,7 +96,9 @@ def render_short(
 
     paper_bank = PaperStockBank(w, h) if not theme.is_dark else None
     grain = GrainBank(w, h, sigma=theme.grain_sigma) if theme.is_dark else None
-    checker = LayoutChecker(profile)
+    checker = checker if checker is not None else LayoutChecker(profile)
+    reset_missing_glyphs()
+    reset_typst_auto_expand_events()
 
     # Pre-allocate persistent Skia raster buffer (zero per-frame alloc!)
     buf = np.zeros((h, w, 4), dtype=np.uint8)
@@ -146,7 +158,7 @@ def render_short(
         for fi in range(total_frames):
             t = fi / float(fps)
             boxes, chroma_px = draw_frame(canvas, t, fi)
-            checker.check_frame(fi, boxes)
+            checker.check_frame(fi, boxes, inner_pad=inner_pad)
             surface.flushAndSubmit()
 
             if paper_bank is not None:
@@ -174,6 +186,12 @@ def render_short(
     _save_contact_sheet(clean_snaps, proof_clean_path, cols=4)
     _save_contact_sheet(safe_snaps, proof_safezone_path, cols=4)
 
+    missing_map = get_missing_glyphs()
+    missing_details = get_missing_glyph_details()
+    for ch, count in missing_map.items():
+        checker.record_missing_glyph(-1, ch, missing_details.get(ch, ""), count=count)
+    typst_expands = get_typst_auto_expand_events()
+
     wall = time.perf_counter() - t_wall0
     return RenderReport(
         video_path=video_path,
@@ -185,4 +203,10 @@ def render_short(
         render_wall_sec=wall,
         violations_count=len(checker.violations),
         sample_violations=[v.message for v in checker.violations[:8]],
+        clip_warnings_count=len(checker.clip_warnings),
+        sample_clip_warnings=[v.message for v in checker.clip_warnings[:8]],
+        missing_glyphs_count=sum(missing_map.values()),
+        missing_glyphs=missing_map,
+        missing_glyph_warnings=[v.message for v in checker.missing_glyph_warnings[:8]],
+        typst_auto_expand_count=len(typst_expands),
     )
