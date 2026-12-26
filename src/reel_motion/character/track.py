@@ -76,6 +76,9 @@ class CharacterTrack:
                     jumps.append(JumpCurve(cue.t, cue.hop_dur * 0.7, cur_pos, cue.pos, arc_h=12.0))
                 turn_times.append(cue.t)
                 cur_pos = cue.pos
+            elif cue.hop and cue.t > 0.15 and cue.hop_arc >= 20.0:
+                # Real in-place emphasis/celebration hop when staying at the same dock!
+                jumps.append(JumpCurve(cue.t, max(0.36, cue.hop_dur * 0.78), cur_pos, cur_pos, arc_h=cue.hop_arc))
 
         blink_times = generate_blink_schedule(duration, turn_times, suppress_windows, seed=42)
 
